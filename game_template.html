@@ -208,16 +208,21 @@ var owner, emp, wars, truces, tickCount, speed, timer, selA, selB, gameOver;
 var adjacency = {};   /* pairKey -> shared border length, refreshed each tick */
 var warEdges = {};    /* pairKey -> flat [cellA, cellB, ...] for warring pairs */
 var coastal = {};     /* country -> [coastal cell indices] */
-/* Territory centroid sums, maintained incrementally in flipCell so they are
-   always exact. (Previously recomputed before battle and divided by the
-   post-battle count, which made labels drift to wrong places.) */
-var centSX = new Float64Array(N), centSY = new Float64Array(N);
-/* Label anchors in grid coords, snapped onto owned territory; recomputed
-   lazily for countries whose territory changed. */
-var labelGX = new Float64Array(N), labelGY = new Float64Array(N);
-var labelCell = new Int32Array(N).fill(-1);
-var anchorDirty = new Uint8Array(N);
-var labelOrder = [];
+/* Country-name labels, one per disconnected territory component (colonies
+   included). Components are flood-filled from the owner grid and cached;
+   recomputed at most every LABEL_RECOMPUTE_MS and only after territory
+   changed, so zooming/panning never makes labels drift.
+   Visibility: a country with total territory >= LABEL_BIG_TOTAL shows the
+   name on EVERY component at every zoom level. A smaller country shows a
+   component's name only once that component is at least LABEL_MIN_SCREEN
+   px across on screen (sqrt(cellCount) * cell pixel size), i.e. after
+   zooming in enough. */
+var LABEL_BIG_TOTAL = 300;
+var LABEL_MIN_SCREEN = 12;
+var LABEL_RECOMPUTE_MS = 300;
+var compLabels = null;      /* [{e, count, gx, gy, cell}] sorted big first */
+var territoryDirty = true;
+var lastCompTime = 0;
 var lbOpen = false, lbTab = "land";
 
 function hslToRgb(h, s, l){
@@ -257,25 +262,21 @@ function init(){
     return { alive:true, aggression:0.3 + Math.random() * 0.7, boost:0, power:0, count:0,
              money:0, deathTick:-1 };
   });
-  centSX.fill(0); centSY.fill(0);
   for (var i = 0; i < owner.length; i++){
     var v = owner[i];
-    if (!v) continue;
-    emp[v - 1].count++;
-    centSX[v - 1] += i % GW;
-    centSY[v - 1] += (i / GW) | 0;
+    if (v) emp[v - 1].count++;
   }
   for (var e = 0; e < N; e++){
     emp[e].money = 100 + emp[e].count * 2;   /* starting treasury */
     emp[e].power = powerOf(e);
-    anchorDirty[e] = 1;
-    labelCell[e] = -1;
   }
+  compLabels = null;
+  territoryDirty = true;
   wars = {}; truces = {};
   tickCount = 0; selA = -1; selB = -1; gameOver = false;
   document.getElementById("log").innerHTML = "";
   log("sys", "世界诞生了，178 个国家各自为政，领土将一格一格地易手。而你，是上帝。");
-  paintAll(); scanBorders(); rebuildOverlay(); refreshLabelOrder();
+  paintAll(); scanBorders(); rebuildOverlay();
   updateSelInfo(); updateHeader();
   if (lbOpen) renderLeaderboard();
   draw();
@@ -374,10 +375,7 @@ function flipCell(cell, newOwner){
   if (old === newOwner || !emp[newOwner].alive) return;
   owner[cell] = newOwner + 1;
   emp[old].count--; emp[newOwner].count++;
-  var cx = cell % GW, cy = (cell / GW) | 0;
-  centSX[old] -= cx; centSY[old] -= cy;
-  centSX[newOwner] += cx; centSY[newOwner] += cy;
-  anchorDirty[old] = 1; anchorDirty[newOwner] = 1;
+  territoryDirty = true;
   paintCell(cell);
   if (emp[old].count <= 0 && emp[old].alive){
     emp[old].alive = false;
@@ -528,7 +526,6 @@ function tick(){
         log("dead", "👑 " + DATA[e3].n + " 统一了全世界！点「重新开始」再开一局。");
   }
   rebuildOverlay();
-  refreshLabelOrder();
   updateHeader();
   if (selA >= 0 || selB >= 0) updateSelInfo();
   if (lbOpen && tickCount % 3 === 0) renderLeaderboard();
@@ -710,69 +707,86 @@ function rebuildOverlay(){
   ovlCtx.putImageData(ovlImg, 0, 0);
 }
 
-/* Anchor a country's label onto its own territory: exact centroid if that
-   cell is owned, otherwise the nearest owned cell (ring search). Cached;
-   only recomputed after the country's territory changes. */
-function computeAnchor(e){
-  anchorDirty[e] = 0;
-  if (!emp[e].alive || emp[e].count <= 0) return;
-  var cx = centSX[e] / emp[e].count, cy = centSY[e] / emp[e].count;
-  /* stability: keep the current anchor while it is still on our territory
-     and still near the centroid — labels must not wander or jitter */
-  if (labelCell[e] >= 0 && owner[labelCell[e]] === e + 1 &&
-      Math.abs(labelGX[e] - cx) <= 10 && Math.abs(labelGY[e] - cy) <= 10) return;
-  var ix = Math.round(cx), iy = Math.round(cy);
-  if (ix >= 0 && ix < GW && iy >= 0 && iy < GH && owner[iy * GW + ix] === e + 1){
-    labelGX[e] = cx; labelGY[e] = cy; labelCell[e] = iy * GW + ix; return;
+/* Flood-fill every disconnected territory component of every country.
+   Each component gets a label anchored on the owned cell nearest its own
+   centroid; a previous anchor is kept while it is still inside the same
+   component and near the centroid, so labels do not jitter as borders move. */
+var compSeen = null, compIdBuf = null, compStack = null;
+function recomputeComponents(){
+  var prev = compLabels;
+  if (!compSeen){
+    compSeen = new Uint8Array(GW * GH);
+    compIdBuf = new Int32Array(GW * GH);
+    compStack = new Int32Array(GW * GH);
   }
-  var maxR = 90;
-  for (var r = 1; r <= maxR; r++){
-    var best = -1, bd = 1e18;
-    for (var dy = -r; dy <= r; dy++){
-      var yy = iy + dy; if (yy < 0 || yy >= GH) continue;
-      for (var dx = -r; dx <= r; dx++){
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        var xx = ix + dx; if (xx < 0 || xx >= GW) continue;
-        if (owner[yy * GW + xx] === e + 1){
-          var dd = dx * dx + dy * dy;
-          if (dd < bd){ bd = dd; best = yy * GW + xx; }
-        }
-      }
+  var seen = compSeen, compId = compIdBuf, stack = compStack;
+  seen.fill(0); compId.fill(-1);
+  var labels = [];
+  for (var i = 0; i < owner.length; i++){
+    var v = owner[i];
+    if (!v || seen[i]) continue;
+    var sp = 0, count = 0, sumX = 0, sumY = 0;
+    stack[sp++] = i; seen[i] = 1;
+    var compCells = [];
+    while (sp > 0){
+      var cur = stack[--sp];
+      compCells.push(cur);
+      count++;
+      var cx = cur % GW, cy = (cur / GW) | 0;
+      sumX += cx; sumY += cy;
+      if (cx > 0 && !seen[cur - 1] && owner[cur - 1] === v){ seen[cur - 1] = 1; stack[sp++] = cur - 1; }
+      if (cx < GW - 1 && !seen[cur + 1] && owner[cur + 1] === v){ seen[cur + 1] = 1; stack[sp++] = cur + 1; }
+      if (cy > 0 && !seen[cur - GW] && owner[cur - GW] === v){ seen[cur - GW] = 1; stack[sp++] = cur - GW; }
+      if (cy < GH - 1 && !seen[cur + GW] && owner[cur + GW] === v){ seen[cur + GW] = 1; stack[sp++] = cur + GW; }
     }
-    if (best >= 0){
-      labelGX[e] = best % GW; labelGY[e] = (best / GW) | 0; labelCell[e] = best; return;
-    }
+    var id = labels.length;
+    for (var j = 0; j < compCells.length; j++) compId[compCells[j]] = id;
+    labels.push({ e: v - 1, count: count, cx: sumX / count, cy: sumY / count,
+                  gx: 0, gy: 0, cell: -1, cells: compCells });
   }
-  /* split empire with centroid far from any owned cell: coarse scan for the
-     owned cell nearest the centroid (guaranteed to find one if count > 0) */
-  var best2 = -1, bd2 = 1e18;
-  for (var y2 = 0; y2 < GH; y2 += 3){
-    var row = y2 * GW;
-    for (var x2 = 0; x2 < GW; x2 += 3){
-      if (owner[row + x2] === e + 1){
-        var ddx = x2 - cx, ddy = y2 - cy, dd2 = ddx * ddx + ddy * ddy;
-        if (dd2 < bd2){ bd2 = dd2; best2 = row + x2; }
-      }
-    }
-  }
-  if (best2 < 0){   /* tiny country missed by coarse step: exact scan */
-    for (var i = 0; i < owner.length; i++){
-      if (owner[i] === e + 1){
-        var ex = (i % GW) - cx, ey = ((i / GW) | 0) - cy, ed = ex * ex + ey * ey;
-        if (ed < bd2){ bd2 = ed; best2 = i; }
+  /* anchor each label: keep a still-valid previous anchor when possible */
+  if (prev){
+    for (var p = 0; p < prev.length; p++){
+      var pl = prev[p];
+      if (pl.cell < 0 || owner[pl.cell] !== pl.e + 1) continue;
+      var lab = labels[compId[pl.cell]];
+      if (!lab || lab.e !== pl.e || lab.cell >= 0) continue;
+      if (Math.abs(pl.gx - lab.cx) <= 12 && Math.abs(pl.gy - lab.cy) <= 12){
+        lab.gx = pl.gx; lab.gy = pl.gy; lab.cell = pl.cell;
       }
     }
   }
-  if (best2 >= 0){
-    labelGX[e] = best2 % GW; labelGY[e] = (best2 / GW) | 0; labelCell[e] = best2;
-  } else {
-    labelGX[e] = cx; labelGY[e] = cy; labelCell[e] = -1;
+  for (var k = 0; k < labels.length; k++){
+    var L = labels[k];
+    if (L.cell < 0){
+      var best = -1, bd = 1e18;
+      for (var m = 0; m < L.cells.length; m++){
+        var c = L.cells[m];
+        var dx = (c % GW) - L.cx, dy = ((c / GW) | 0) - L.cy;
+        var d = dx * dx + dy * dy;
+        if (d < bd){ bd = d; best = c; }
+      }
+      L.cell = best;
+      L.gx = best % GW; L.gy = (best / GW) | 0;
+    }
+    delete L.cells; delete L.cx; delete L.cy;
   }
+  labels.sort(function(a, b){ return b.count - a.count; }); /* big first, small on top */
+  compLabels = labels;
+  territoryDirty = false;
+  lastCompTime = Date.now();
 }
-function refreshLabelOrder(){
-  labelOrder = [];
-  for (var e = 0; e < N; e++) if (emp[e].alive && emp[e].count > 0) labelOrder.push(e);
-  labelOrder.sort(function(a, b){ return emp[b].count - emp[a].count; }); /* big first, small on top */
+function ensureComponents(){
+  if (!compLabels ||
+      (territoryDirty && Date.now() - lastCompTime >= LABEL_RECOMPUTE_MS))
+    recomputeComponents();
+}
+/* Is this component's name shown at the current zoom? Big countries: every
+   component (colonies too) at every zoom. Small countries: only when the
+   component is big enough on screen. */
+function labelVisible(lab){
+  if (emp[lab.e].count >= LABEL_BIG_TOTAL) return true;
+  return Math.sqrt(lab.count) * CELL * view.scale >= LABEL_MIN_SCREEN;
 }
 
 function resize(){
@@ -832,18 +846,22 @@ function draw(){
   ctx.globalAlpha = 0.75 + 0.25 * Math.sin(Date.now() / 220);
   ctx.drawImage(ovl, tl[0], tl[1], dw, dh);
   ctx.globalAlpha = 1;
-  /* name label for EVERY alive country, always, anchored on its territory */
+  /* country names: one per disconnected territory component (colonies
+     included). Big countries show every component at any zoom; small
+     countries' names appear only after zooming in enough. */
+  ensureComponents();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.strokeStyle = "rgba(0,0,0,0.7)"; ctx.lineWidth = 3;
   ctx.fillStyle = "#fff";
   ctx.globalAlpha = view.scale < 1.4 ? 0.92 : 1;
-  for (var oi = 0; oi < labelOrder.length; oi++){
-    var e2 = labelOrder[oi];
+  for (var oi = 0; oi < compLabels.length; oi++){
+    var lab = compLabels[oi], e2 = lab.e;
     if (!emp[e2].alive || emp[e2].count <= 0) continue;
-    if (anchorDirty[e2]) computeAnchor(e2);
-    var pt = proj(LON0 + (labelGX[e2] + 0.5) * CELL, LATTOP - (labelGY[e2] + 0.5) * CELL);
+    if (owner[lab.cell] !== e2 + 1) continue;   /* stale between recomputes */
+    if (!labelVisible(lab)) continue;
+    var pt = proj(LON0 + (lab.gx + 0.5) * CELL, LATTOP - (lab.gy + 0.5) * CELL);
     if (pt[0] < -40 || pt[0] > W + 40 || pt[1] < -20 || pt[1] > H + 20) continue;
-    var px = Math.sqrt(emp[e2].count) * CELL * view.scale;
+    var px = Math.sqrt(lab.count) * CELL * view.scale;
     var fs = Math.max(9, Math.min(18, px / 3.2));
     ctx.font = "700 " + fs + "px system-ui, sans-serif";
     ctx.strokeText(DATA[e2].n, pt[0], pt[1]);
