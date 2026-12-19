@@ -1,7 +1,11 @@
 # 构建产物
 *.apk
 *.idsig
+*.exe
 build/
+
+# Windows 构建时从根目录复制的游戏本体（真源是根目录 game.html，勿提交副本）
+windows/game.html
 
 # 签名密钥（切勿提交）
 *.keystore

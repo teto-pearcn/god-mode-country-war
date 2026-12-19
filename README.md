@@ -17,6 +17,12 @@
 
 直接用浏览器打开 `game.html` 也能玩（手机浏览器同样可以）。
 
+## Windows 版下载
+
+到本仓库的 [Releases](../../releases) 页面下载 `god-mode-country-war.exe`，双击运行即可，无需安装。Windows 版与安卓版是同一份游戏代码（液态玻璃 UI 完全一致），用系统自带的 WebView2（Chromium 内核）渲染。需要 Microsoft Edge WebView2 运行时：Windows 11 自带，大多数 Windows 10 也已预装；没有的话到微软官网下载 Evergreen 版安装。
+
+每次推送到 `main` 分支，GitHub Actions 会自动在 Windows 上构建 EXE 并发布/更新对应版本的 Release（版本号取自根目录 `VERSION` 文件），不用手动打包。
+
 ## 目录结构
 
 ```
@@ -29,6 +35,9 @@ tools/generate_game.py  把地图数据填入模板，生成 game.html
 tools/make_icon.py      生成应用图标 PNG（纯标准库）
 android/                Android 应用源码（AndroidManifest.xml + MainActivity.java）
 build.sh                手工工具链打包 APK（不用 Gradle）
+windows/                Windows 版源码（Go + WebView2，嵌入 game.html）
+VERSION                 当前版本号（Release 标签与说明取自此文件）
+.github/workflows/      推送到 main 时自动构建 EXE 并发布 Release
 ```
 
 重新生成游戏（改了地图数据或模板后，在仓库根目录运行）：
@@ -63,6 +72,6 @@ export ANDROID_HOME=/path/to/android-sdk
 
 ## 版本历史
 
-- **1.8** — 全局液态玻璃 UI（苹果 Liquid Glass 风格）+ 系统自带字体；修复国名标签漂移等一批 bug（战争前线残影、异象使国力变负、双指缩放后拖不动地图、排行榜数据不刷新等）。
+- **1.8** — 全局液态玻璃 UI（苹果 Liquid Glass 风格）+ 系统自带字体；修复国名标签漂移等一批 bug（战争前线残影、异象使国力变负、双指缩放后拖不动地图、排行榜数据不刷新等）。同版本新增 Windows EXE 版（见 Releases）。
 - **1.5** — 新增排行榜（领地 / 金钱 / 存在时间）与金钱系统；所有国家名字一直显示。
 - **1.2** — 逐格攻占：地图切成小格子，战争一格一格蚕食，不再整国变色（首个公开版本；更早的内部版为整国占领）。
