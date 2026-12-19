@@ -1,0 +1,23 @@
+# 构建产物
+*.apk
+*.idsig
+build/
+
+# 签名密钥（切勿提交）
+*.keystore
+*.jks
+
+# 本地工具链
+jdk/
+android-sdk/
+*.zip
+*.tar.gz
+
+# 生成的中间数据（由 tools/ 下脚本重新生成）
+data/countries.json
+data/grid.b64
+data/meta.json
+
+# 其他
+__pycache__/
+.DS_Store
