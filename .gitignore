@@ -21,6 +21,8 @@ android-sdk/
 data/countries.json
 data/grid.b64
 data/meta.json
+data/grid_*.b64
+data/meta_*.json
 
 # 其他
 __pycache__/

@@ -87,6 +87,8 @@
     text-shadow:0 1px 2px rgba(0,0,0,.45); }
   #header .stat b { color:#ffd76a; }
   #btnRank { margin-left:10px; padding:7px 14px; font-size:14px; font-weight:700; white-space:nowrap; }
+  #erabar { width:100%; display:flex; gap:7px; }
+  #erabar button { flex:1; padding:7px 2px; font-size:14px; }
 
   #zoomctl { position:absolute; right:12px; top:50%; transform:translateY(-50%); z-index:3;
     display:flex; flex-direction:column; gap:10px; }
@@ -150,6 +152,12 @@
   <div id="header" class="glass">
     <div class="title">🌍 上帝模式：国家战争</div>
     <div class="stat">第 <b id="year">1</b> 年 · 剩余 <b id="alive">178</b> 国<button id="btnRank" class="gbtn gold">🏆 排行榜</button></div>
+    <div id="erabar">
+      <button class="gbtn eraBtn on" data-era="0">现代</button>
+      <button class="gbtn eraBtn" data-era="1">1871年</button>
+      <button class="gbtn eraBtn" data-era="2">1914年</button>
+      <button class="gbtn eraBtn" data-era="3">1945年</button>
+    </div>
   </div>
   <div id="zoomctl">
     <button id="zin" class="gbtn">＋</button>
@@ -185,13 +193,24 @@
 </div>
 <script>
 "use strict";
-var DATA = __META__;
-var N = DATA.length;
 var GW = 900, GH = 360, CELL = 0.4, LON0 = -180, LATTOP = 84;
 
-/* decode RLE grid: 0 = ocean, else country index + 1 */
-var ORIG = (function(){
-  var bin = atob("__GRID__");
+/* Map eras. Historical borders come from the aourednik/historical-basemaps
+   dataset, which has no 1850/1910 maps; the closest available years are
+   1871 and 1914, labelled honestly here. 1945 is exact. */
+var ERAS = [
+  { label:"现代",   meta:__META__,      grid:"__GRID__" },
+  { label:"1871年", meta:__META_1871__, grid:"__GRID_1871__" },
+  { label:"1914年", meta:__META_1914__, grid:"__GRID_1914__" },
+  { label:"1945年", meta:__META_1945__, grid:"__GRID_1945__" }
+];
+var eraIndex = 0;
+var DATA = ERAS[0].meta;
+var N = DATA.length;
+
+/* decode RLE grid: 0 = ocean, else country index + 1 (cached per era) */
+function decodeGrid(b64){
+  var bin = atob(b64);
   var out = new Uint8Array(GW * GH);
   var p = 0;
   for (var i = 0; i + 2 < bin.length; i += 3){
@@ -201,7 +220,8 @@ var ORIG = (function(){
     p += n;
   }
   return out;
-})();
+}
+var ORIG = decodeGrid(ERAS[0].grid);
 
 /* ---------- state ---------- */
 var owner, emp, wars, truces, tickCount, speed, timer, selA, selB, gameOver;
@@ -234,11 +254,15 @@ function hslToRgb(h, s, l){
   else if (h < 300){ r = x; g = 0; b = c; } else { r = c; g = 0; b = x; }
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }
-var colors = DATA.map(function(c, i){
-  return hslToRgb((i * 137.508) % 360, 52 + (i % 4) * 5, 44 + (i % 3) * 6);
-});
+var colors = [];
+function computeColors(){
+  colors = DATA.map(function(c, i){
+    return hslToRgb((i * 137.508) % 360, 52 + (i % 4) * 5, 44 + (i % 3) * 6);
+  });
+}
+computeColors();
 
-function warKey(a, b){ return a < b ? a * 256 + b : b * 256 + a; }
+function warKey(a, b){ return a < b ? a * 512 + b : b * 512 + a; }
 function powerOf(e){
   var base = Math.sqrt(Math.max(emp[e].count, 0)) * (0.7 + emp[e].aggression * 0.6) + emp[e].boost;
   /* money gives at most a mild +15% strength bonus */
@@ -256,7 +280,18 @@ function survivalYears(e){
   return Math.floor((emp[e].deathTick || 0) / 12) + 1;
 }
 
-function init(){
+function init(era){
+  if (typeof era === "number" && era !== eraIndex){
+    eraIndex = era;
+    DATA = ERAS[era].meta;
+    N = DATA.length;
+    if (!ERAS[era].decoded) ERAS[era].decoded = decodeGrid(ERAS[era].grid);
+    ORIG = ERAS[era].decoded;
+    computeColors();
+    var btns = document.querySelectorAll(".eraBtn");
+    for (var bi = 0; bi < btns.length; bi++)
+      btns[bi].classList.toggle("on", +btns[bi].dataset.era === era);
+  }
   owner = new Uint8Array(ORIG);
   emp = DATA.map(function(){
     return { alive:true, aggression:0.3 + Math.random() * 0.7, boost:0, power:0, count:0,
@@ -275,7 +310,7 @@ function init(){
   wars = {}; truces = {};
   tickCount = 0; selA = -1; selB = -1; gameOver = false;
   document.getElementById("log").innerHTML = "";
-  log("sys", "世界诞生了，178 个国家各自为政，领土将一格一格地易手。而你，是上帝。");
+  log("sys", ERAS[eraIndex].label + "世界诞生了，" + N + " 个国家各自为政，领土将一格一格地易手。而你，是上帝。");
   paintAll(); scanBorders(); rebuildOverlay();
   updateSelInfo(); updateHeader();
   if (lbOpen) renderLeaderboard();
@@ -332,7 +367,7 @@ function addCoastal(a, i){
 function neighborsOf(e){
   var out = [];
   for (var k in adjacency){
-    var a = Math.floor(k / 256), b = k % 256;
+    var a = Math.floor(k / 512), b = k % 512;
     if (a === e) out.push(b); else if (b === e) out.push(a);
   }
   return out;
@@ -587,6 +622,9 @@ document.getElementById("btnOmen").onclick = function(){
   updateSelInfo();
 };
 document.getElementById("btnReset").onclick = function(){ init(); };
+Array.prototype.forEach.call(document.querySelectorAll(".eraBtn"), function(btn){
+  btn.onclick = function(){ init(+btn.dataset.era); };
+});
 
 function setSpeed(s){
   speed = s;
