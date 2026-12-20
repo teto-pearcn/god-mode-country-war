@@ -87,12 +87,62 @@
     text-shadow:0 1px 2px rgba(0,0,0,.45); }
   #header .stat b { color:#ffd76a; }
   #btnRank { margin-left:10px; padding:7px 14px; font-size:14px; font-weight:700; white-space:nowrap; }
-  #erabar { width:100%; display:flex; gap:7px; }
-  #erabar button { flex:1; padding:7px 2px; font-size:14px; }
 
   #zoomctl { position:absolute; right:12px; top:50%; transform:translateY(-50%); z-index:3;
     display:flex; flex-direction:column; gap:10px; }
   #zoomctl button { width:44px; height:44px; border-radius:50%; font-size:19px; line-height:1; }
+
+  /* era switcher: floating on the LEFT edge, far from the leaderboard
+     button in the top-right header */
+  #eractl { position:absolute; left:12px; top:50%; transform:translateY(-50%); z-index:3; }
+  #btnEra { padding:12px 10px; font-size:14px; font-weight:700; writing-mode:vertical-rl;
+    letter-spacing:2px; border-radius:999px; }
+
+  /* generic glass sheet (era picker / save slots) */
+  .sheet { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    z-index:6; display:none; flex-direction:column; width:min(92vw,430px);
+    max-height:86vh; padding:8px 16px 16px; }
+  .sheetHead { display:flex; align-items:center; justify-content:space-between;
+    padding:8px 2px 4px; font-size:17px; font-weight:700;
+    text-shadow:0 1px 3px rgba(0,0,0,.45); }
+  .sheetClose { width:36px; height:36px; border-radius:50%; font-size:15px; line-height:1; }
+  .sheetBody { overflow-y:auto; scrollbar-width:none; padding-top:6px; }
+  .sheetBody::-webkit-scrollbar { display:none; }
+  .eraGroup { font-size:13px; color:#a8cbe4; margin:10px 2px 6px; font-weight:700;
+    letter-spacing:2px; text-shadow:0 1px 2px rgba(0,0,0,.45); }
+  .eraGrid { display:flex; flex-wrap:wrap; gap:7px; }
+  .eraGrid button { flex:1 1 27%; padding:10px 2px; font-size:15px; }
+  .eraGrid button small { display:block; font-size:11px; font-weight:500; opacity:.85; }
+  .slot { display:flex; align-items:center; gap:9px; padding:11px 2px;
+    border-bottom:1px solid rgba(255,255,255,.16); }
+  .slot .info { flex:1; min-width:0; }
+  .slot .info .s1 { font-size:15px; font-weight:700; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 2px rgba(0,0,0,.45); }
+  .slot .info .s2 { font-size:12px; color:#b9d9ee; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 2px rgba(0,0,0,.45); }
+  .slot button { padding:9px 14px; font-size:14px; flex:none; }
+
+  /* main menu overlay */
+  #menu { position:absolute; inset:0; z-index:8; display:none;
+    align-items:center; justify-content:center; padding:14px;
+    background:linear-gradient(180deg, rgba(6,22,38,.42), rgba(4,16,30,.62)); }
+  #menuCard { width:min(94vw,470px); max-height:94vh; overflow-y:auto;
+    scrollbar-width:none; padding:24px 20px 18px; text-align:center; }
+  #menuCard::-webkit-scrollbar { display:none; }
+  #menuTitle { font-size:27px; font-weight:800; letter-spacing:1px;
+    text-shadow:0 2px 6px rgba(0,0,0,.5); }
+  #menuSub { font-size:13px; color:#c4e2f5; margin:6px 0 4px;
+    text-shadow:0 1px 2px rgba(0,0,0,.45); }
+  #menu .eraGroup { text-align:left; }
+  #menuStart, #menuContinue { width:100%; padding:14px 2px; font-size:17px;
+    font-weight:800; margin-top:12px; }
+  #menuHow { font-size:12px; color:#a8cbe4; margin-top:13px; line-height:1.6;
+    text-shadow:0 1px 2px rgba(0,0,0,.45); }
+
+  #toast { position:absolute; left:50%; bottom:46%; transform:translate(-50%,0);
+    z-index:9; padding:11px 20px; font-size:15px; font-weight:700; display:none;
+    pointer-events:none; white-space:nowrap; max-width:92vw;
+    overflow:hidden; text-overflow:ellipsis; }
 
   #panel { position:absolute; left:10px; right:10px; bottom:10px; z-index:3;
     padding:12px 12px 12px; }
@@ -152,12 +202,9 @@
   <div id="header" class="glass">
     <div class="title">🌍 上帝模式：国家战争</div>
     <div class="stat">第 <b id="year">1</b> 年 · 剩余 <b id="alive">178</b> 国<button id="btnRank" class="gbtn gold">🏆 排行榜</button></div>
-    <div id="erabar">
-      <button class="gbtn eraBtn on" data-era="0">现代</button>
-      <button class="gbtn eraBtn" data-era="1">1871年</button>
-      <button class="gbtn eraBtn" data-era="2">1914年</button>
-      <button class="gbtn eraBtn" data-era="3">1945年</button>
-    </div>
+  </div>
+  <div id="eractl">
+    <button id="btnEra" class="gbtn gold">🗺 现代</button>
   </div>
   <div id="zoomctl">
     <button id="zin" class="gbtn">＋</button>
@@ -179,8 +226,31 @@
       <button id="sp4" class="gbtn">4x</button>
       <button id="btnReset" class="gbtn">↻ 重新开始</button>
     </div>
+    <div class="btnrow">
+      <button id="btnSave" class="gbtn gold">💾 存档 / 读档</button>
+      <button id="btnMenu" class="gbtn">🏠 返回主界面</button>
+    </div>
     <div id="log"></div>
   </div>
+  <div id="eraSheet" class="glass sheet">
+    <div class="sheetHead"><span>🗺 选择年代</span><button class="gbtn sheetClose" id="eraClose">✕</button></div>
+    <div class="sheetBody" id="eraSheetBody"></div>
+  </div>
+  <div id="saveSheet" class="glass sheet">
+    <div class="sheetHead"><span>💾 存档</span><button class="gbtn sheetClose" id="saveClose">✕</button></div>
+    <div class="sheetBody" id="saveSheetBody"></div>
+  </div>
+  <div id="menu">
+    <div id="menuCard" class="glass">
+      <div id="menuTitle">🌍 上帝模式：国家战争模拟</div>
+      <div id="menuSub">你不控制任何国家，只当上帝——看它们自己打天下。</div>
+      <div id="menuEras"></div>
+      <button id="menuStart" class="gbtn warn">▶ 开始新游戏</button>
+      <button id="menuContinue" class="gbtn good" disabled>继续存档（暂无存档）</button>
+      <div id="menuHow">选一个年代开始。点选地图上两个国家，就能让他们开战或强制停战；<br>领土一格一格被攻占，直到一国统一世界。进度可随时存档。</div>
+    </div>
+  </div>
+  <div id="toast" class="glass"></div>
   <div id="lbPanel" class="glass">
     <div id="lbHead"><span>🏆 国家排行榜</span><button id="lbClose" class="gbtn">✕</button></div>
     <div id="lbTabs">
@@ -195,17 +265,26 @@
 "use strict";
 var GW = 900, GH = 360, CELL = 0.4, LON0 = -180, LATTOP = 84;
 
-/* Map eras. Historical borders come from the aourednik/historical-basemaps
-   dataset, which has no 1850/1910 maps; the closest available years are
-   1871 and 1914, labelled honestly here. 1945 is exact. */
+/* Map eras. Dynasty maps (Qin..Qing) are global borders sliced at that
+   year from Cliopatria (Seshat, CC BY 4.0); early eras cover only part of
+   the world, uncovered land is filled by the nearest polity. 1871/1914/
+   1945 come from aourednik/historical-basemaps (no 1850/1910 maps there;
+   closest years labelled honestly, 1945 exact). */
 var ERAS = [
-  { label:"现代",   meta:__META__,      grid:"__GRID__" },
-  { label:"1871年", meta:__META_1871__, grid:"__GRID_1871__" },
-  { label:"1914年", meta:__META_1914__, grid:"__GRID_1914__" },
-  { label:"1945年", meta:__META_1945__, grid:"__GRID_1945__" }
+  { label:"秦朝", sub:"公元前221年", group:"中国朝代", meta:__META_QIN__,  grid:"__GRID_QIN__" },
+  { label:"汉朝", sub:"公元100年",   group:"中国朝代", meta:__META_HAN__,  grid:"__GRID_HAN__" },
+  { label:"唐朝", sub:"700年",       group:"中国朝代", meta:__META_TANG__, grid:"__GRID_TANG__" },
+  { label:"宋朝", sub:"1100年",      group:"中国朝代", meta:__META_SONG__, grid:"__GRID_SONG__" },
+  { label:"元朝", sub:"1300年",      group:"中国朝代", meta:__META_YUAN__, grid:"__GRID_YUAN__" },
+  { label:"明朝", sub:"1600年",      group:"中国朝代", meta:__META_MING__, grid:"__GRID_MING__" },
+  { label:"清朝", sub:"1800年",      group:"中国朝代", meta:__META_QING__, grid:"__GRID_QING__" },
+  { label:"1871年", sub:"清朝晚期",  group:"近现代",   meta:__META_1871__, grid:"__GRID_1871__" },
+  { label:"1914年", sub:"一战前夕",  group:"近现代",   meta:__META_1914__, grid:"__GRID_1914__" },
+  { label:"1945年", sub:"二战结束",  group:"近现代",   meta:__META_1945__, grid:"__GRID_1945__" },
+  { label:"现代",   sub:"今天的世界", group:"近现代",  meta:__META__,      grid:"__GRID__" }
 ];
-var eraIndex = 0;
-var DATA = ERAS[0].meta;
+var eraIndex = ERAS.length - 1;   /* default: modern */
+var DATA = ERAS[eraIndex].meta;
 var N = DATA.length;
 
 /* decode RLE grid: 0 = ocean, else country index + 1 (cached per era) */
@@ -221,7 +300,8 @@ function decodeGrid(b64){
   }
   return out;
 }
-var ORIG = decodeGrid(ERAS[0].grid);
+var ORIG = decodeGrid(ERAS[eraIndex].grid);
+ERAS[eraIndex].decoded = ORIG;
 
 /* ---------- state ---------- */
 var owner, emp, wars, truces, tickCount, speed, timer, selA, selB, gameOver;
@@ -280,18 +360,18 @@ function survivalYears(e){
   return Math.floor((emp[e].deathTick || 0) / 12) + 1;
 }
 
+/* switch the active era's map data (no game state reset) */
+function setEra(era){
+  eraIndex = era;
+  DATA = ERAS[era].meta;
+  N = DATA.length;
+  if (!ERAS[era].decoded) ERAS[era].decoded = decodeGrid(ERAS[era].grid);
+  ORIG = ERAS[era].decoded;
+  computeColors();
+  updateEraUI();
+}
 function init(era){
-  if (typeof era === "number" && era !== eraIndex){
-    eraIndex = era;
-    DATA = ERAS[era].meta;
-    N = DATA.length;
-    if (!ERAS[era].decoded) ERAS[era].decoded = decodeGrid(ERAS[era].grid);
-    ORIG = ERAS[era].decoded;
-    computeColors();
-    var btns = document.querySelectorAll(".eraBtn");
-    for (var bi = 0; bi < btns.length; bi++)
-      btns[bi].classList.toggle("on", +btns[bi].dataset.era === era);
-  }
+  if (typeof era === "number" && era !== eraIndex) setEra(era);
   owner = new Uint8Array(ORIG);
   emp = DATA.map(function(){
     return { alive:true, aggression:0.3 + Math.random() * 0.7, boost:0, power:0, count:0,
@@ -622,9 +702,262 @@ document.getElementById("btnOmen").onclick = function(){
   updateSelInfo();
 };
 document.getElementById("btnReset").onclick = function(){ init(); };
-Array.prototype.forEach.call(document.querySelectorAll(".eraBtn"), function(btn){
-  btn.onclick = function(){ init(+btn.dataset.era); };
-});
+
+/* ---------- era picker (left edge, far from the leaderboard) ---------- */
+var menuEra = eraIndex;   /* era selected in the main menu */
+function eraButtonsHTML(attr){
+  var html = "", lastGroup = "";
+  for (var i = 0; i < ERAS.length; i++){
+    if (ERAS[i].group !== lastGroup){
+      if (lastGroup) html += "</div>";
+      html += '<div class="eraGroup">' + ERAS[i].group + '</div><div class="eraGrid">';
+      lastGroup = ERAS[i].group;
+    }
+    html += '<button class="gbtn" ' + attr + '="' + i + '">' + ERAS[i].label +
+            '<small>' + ERAS[i].sub + '</small></button>';
+  }
+  return html + "</div>";
+}
+function updateEraUI(){
+  document.getElementById("btnEra").textContent = "🗺 " + ERAS[eraIndex].label;
+  var btns = document.querySelectorAll("[data-era-pick]");
+  for (var i = 0; i < btns.length; i++)
+    btns[i].classList.toggle("on", +btns[i].getAttribute("data-era-pick") === eraIndex);
+  var chips = document.querySelectorAll("[data-era-menu]");
+  for (var j = 0; j < chips.length; j++)
+    chips[j].classList.toggle("on", +chips[j].getAttribute("data-era-menu") === menuEra);
+}
+function buildEraSheet(){
+  document.getElementById("eraSheetBody").innerHTML = eraButtonsHTML("data-era-pick");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-era-pick]"), function(btn){
+    btn.onclick = function(){
+      document.getElementById("eraSheet").style.display = "none";
+      init(+btn.getAttribute("data-era-pick"));
+      toast("已切换到" + ERAS[eraIndex].label + "（" + ERAS[eraIndex].sub + "）");
+    };
+  });
+}
+document.getElementById("btnEra").onclick = function(){
+  updateEraUI();
+  document.getElementById("eraSheet").style.display = "flex";
+};
+document.getElementById("eraClose").onclick = function(){
+  document.getElementById("eraSheet").style.display = "none";
+};
+
+var toastTimer = null;
+function toast(msg){
+  var el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.style.display = "none"; }, 2200);
+}
+
+/* ---------- save system ----------
+   Storage bridge, in priority order:
+   1. Android JavascriptInterface (window.AndroidSave, app-private storage)
+   2. EXE host bindings (window.exeSaveGet/Set/Remove, files in AppData)
+   3. localStorage (plain web / WebView2 fallback)
+   All access is Promise-based so the async EXE binding fits the same API. */
+var SAVE_SLOTS = 3;
+function storageGet(key){
+  if (window.AndroidSave) return Promise.resolve(window.AndroidSave.getItem(key));
+  if (typeof window.exeSaveGet === "function") return window.exeSaveGet(key);
+  try { return Promise.resolve(localStorage.getItem(key)); }
+  catch (e) { return Promise.resolve(null); }
+}
+function storageSet(key, value){
+  if (window.AndroidSave){ window.AndroidSave.setItem(key, value); return Promise.resolve(true); }
+  if (typeof window.exeSaveSet === "function") return window.exeSaveSet(key, value);
+  try { localStorage.setItem(key, value); return Promise.resolve(true); }
+  catch (e) { return Promise.resolve(false); }
+}
+function slotKey(i){ return "godmode_save_" + (i + 1); }
+
+function encodeOwner(){
+  var rle = [], runV = owner[0], runN = 1;
+  for (var i = 1; i < owner.length; i++){
+    if (owner[i] === runV && runN < 65535) runN++;
+    else { rle.push(runV, runN & 255, runN >> 8); runV = owner[i]; runN = 1; }
+  }
+  rle.push(runV, runN & 255, runN >> 8);
+  var bin = "";
+  for (var j = 0; j < rle.length; j += 8192)
+    bin += String.fromCharCode.apply(null, rle.slice(j, j + 8192));
+  return btoa(bin);
+}
+function serializeGame(){
+  var warList = [], truceList = [], k;
+  for (k in wars) warList.push([wars[k].a, wars[k].b, wars[k].since]);
+  for (k in truces) truceList.push([+k, truces[k]]);
+  return JSON.stringify({
+    v: 3, era: eraIndex, tick: tickCount, speed: speed,
+    owner: encodeOwner(),
+    emp: emp.map(function(e){
+      return [e.alive ? 1 : 0, +e.aggression.toFixed(4), +e.boost.toFixed(3),
+              Math.round(e.money), e.deathTick];
+    }),
+    wars: warList, truces: truceList,
+    selA: selA, selB: selB, gameOver: gameOver,
+    savedAt: Date.now(),
+    eraLabel: ERAS[eraIndex].label,
+    year: Math.floor(tickCount / 12) + 1, alive: aliveCount()
+  });
+}
+function deserializeGame(json){
+  var s = JSON.parse(json);
+  if (!s || s.v !== 3 || !ERAS[s.era]) throw new Error("bad save");
+  setEra(s.era);
+  owner = decodeGrid(s.owner);
+  emp = DATA.map(function(_, e){
+    var a = s.emp[e] || [0, 0.5, 0, 0, -1];
+    return { alive: !!a[0], aggression: a[1], boost: a[2], power: 0, count: 0,
+             money: a[3], deathTick: a[4] };
+  });
+  for (var i = 0; i < owner.length; i++) if (owner[i]) emp[owner[i] - 1].count++;
+  for (var e2 = 0; e2 < N; e2++) emp[e2].power = powerOf(e2);
+  wars = {}; truces = {};
+  s.wars.forEach(function(w){ wars[warKey(w[0], w[1])] = { a: w[0], b: w[1], since: w[2] }; });
+  s.truces.forEach(function(t){ truces[t[0]] = t[1]; });
+  tickCount = s.tick; selA = s.selA; selB = s.selB; gameOver = !!s.gameOver;
+  compLabels = null; territoryDirty = true;
+  document.getElementById("log").innerHTML = "";
+  log("sys", "已读取存档：" + ERAS[eraIndex].label + "，第 " +
+      (Math.floor(tickCount / 12) + 1) + " 年，剩余 " + aliveCount() + " 国。");
+  paintAll(); scanBorders(); rebuildOverlay();
+  updateSelInfo(); updateHeader();
+  if (lbOpen) renderLeaderboard();
+  draw();
+  return s;
+}
+function readSlots(){
+  var jobs = [];
+  for (var i = 0; i < SAVE_SLOTS; i++)
+    jobs.push(storageGet(slotKey(i)).then(function(raw){
+      if (!raw) return null;
+      try { var s = JSON.parse(raw); return s && s.v === 3 ? s : null; }
+      catch (e) { return null; }
+    }, function(){ return null; }));
+  return Promise.all(jobs);
+}
+function slotInfoText(s){
+  if (!s) return ["空存档", "还没有保存过"];
+  var d = new Date(s.savedAt);
+  var when = (d.getMonth() + 1) + "月" + d.getDate() + "日 " +
+             ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  return [s.eraLabel + " · 第 " + s.year + " 年 · 剩余 " + s.alive + " 国",
+          "保存于 " + when];
+}
+function renderSaveSheet(){
+  readSlots().then(function(slots){
+    var html = "";
+    slots.forEach(function(s, i){
+      var info = slotInfoText(s);
+      html += '<div class="slot"><div class="info">' +
+        '<div class="s1">存档 ' + (i + 1) + "：" + info[0] + '</div>' +
+        '<div class="s2">' + info[1] + '</div></div>' +
+        '<button class="gbtn gold" data-save-slot="' + i + '">保存</button>' +
+        '<button class="gbtn good" data-load-slot="' + i + '"' +
+        (s ? "" : " disabled") + '>读取</button></div>';
+    });
+    document.getElementById("saveSheetBody").innerHTML = html;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-save-slot]"), function(btn){
+      btn.onclick = function(){
+        var i = +btn.getAttribute("data-save-slot");
+        if (slots[i] && btn.getAttribute("data-confirm") !== "1"){
+          btn.setAttribute("data-confirm", "1");
+          btn.textContent = "确认覆盖？";
+          return;
+        }
+        storageSet(slotKey(i), serializeGame()).then(function(ok){
+          document.getElementById("saveSheet").style.display = "none";
+          toast(ok === false ? "保存失败：存储不可用"
+                             : "💾 已保存到存档 " + (i + 1) + "（" + ERAS[eraIndex].label +
+                               " · 第 " + (Math.floor(tickCount / 12) + 1) + " 年）");
+        });
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-load-slot]"), function(btn){
+      btn.onclick = function(){
+        var i = +btn.getAttribute("data-load-slot");
+        storageGet(slotKey(i)).then(function(raw){
+          try {
+            var s = deserializeGame(raw);
+            document.getElementById("saveSheet").style.display = "none";
+            setSpeed(s.speed > 0 ? s.speed : 1);
+            toast("📂 已读取存档 " + (i + 1) + "（" + s.eraLabel + " · 第 " + s.year + " 年）");
+          } catch (e) { toast("读取失败：存档已损坏"); }
+        });
+      };
+    });
+  });
+}
+document.getElementById("btnSave").onclick = function(){
+  document.getElementById("saveSheet").style.display = "flex";
+  renderSaveSheet();
+};
+document.getElementById("saveClose").onclick = function(){
+  document.getElementById("saveSheet").style.display = "none";
+};
+
+/* ---------- main menu ---------- */
+var speedBeforeMenu = 1, latestSave = null;
+function buildMenu(){
+  document.getElementById("menuEras").innerHTML = eraButtonsHTML("data-era-menu");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-era-menu]"), function(btn){
+    btn.onclick = function(){
+      menuEra = +btn.getAttribute("data-era-menu");
+      updateEraUI();
+    };
+  });
+}
+function refreshMenuContinue(){
+  readSlots().then(function(slots){
+    latestSave = null;
+    slots.forEach(function(s, i){
+      if (s && (!latestSave || s.savedAt > latestSave.s.savedAt))
+        latestSave = { slot: i, s: s };
+    });
+    var btn = document.getElementById("menuContinue");
+    if (latestSave){
+      btn.disabled = false;
+      btn.textContent = "▶ 继续存档（" + latestSave.s.eraLabel + " · 第 " +
+                        latestSave.s.year + " 年）";
+    } else {
+      btn.disabled = true;
+      btn.textContent = "继续存档（暂无存档）";
+    }
+  });
+}
+function showMenu(){
+  speedBeforeMenu = speed > 0 ? speed : 1;
+  setSpeed(0);
+  menuEra = eraIndex;
+  updateEraUI();
+  refreshMenuContinue();
+  document.getElementById("menu").style.display = "flex";
+}
+function hideMenu(){
+  document.getElementById("menu").style.display = "none";
+}
+document.getElementById("btnMenu").onclick = showMenu;
+document.getElementById("menuStart").onclick = function(){
+  hideMenu();
+  init(menuEra);
+  setSpeed(1);
+};
+document.getElementById("menuContinue").onclick = function(){
+  if (!latestSave) return;
+  storageGet(slotKey(latestSave.slot)).then(function(raw){
+    try {
+      var s = deserializeGame(raw);
+      hideMenu();
+      setSpeed(s.speed > 0 ? s.speed : speedBeforeMenu);
+      toast("📂 已继续存档（" + s.eraLabel + " · 第 " + s.year + " 年）");
+    } catch (e) { toast("读取失败：存档已损坏"); }
+  });
+};
 
 function setSpeed(s){
   speed = s;
@@ -1005,10 +1338,12 @@ window.addEventListener("resize", resize);
 /* frontline pulse */
 setInterval(function(){ if (Object.keys(wars).length) draw(); }, 400);
 
+buildEraSheet();
+buildMenu();
 init();
 resize();
 fitView();
-setSpeed(1);
+showMenu();   /* launch into the main menu; game starts paused behind it */
 </script>
 </body>
 </html>

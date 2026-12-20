@@ -35,10 +35,10 @@ python3 tools/make_icon.py build/res
     -A build/assets \
     build/compiled.zip
 
-"$JAVA_HOME/bin/javac" -cp "$ANDROID_JAR" -d build/classes \
+"$JAVA_HOME/bin/javac" -encoding UTF-8 -cp "$ANDROID_JAR" -d build/classes \
     android/src/com/tetopear/godmode/MainActivity.java
 "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --output build/dex \
-    build/classes/com/tetopear/godmode/MainActivity.class
+    build/classes/com/tetopear/godmode/*.class
 python3 -c "
 import zipfile
 with zipfile.ZipFile('build/unsigned.apk', 'a', zipfile.ZIP_DEFLATED) as z:

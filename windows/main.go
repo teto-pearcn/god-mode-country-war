@@ -14,8 +14,10 @@ package main
 
 import (
 	_ "embed"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"github.com/jchv/go-webview2"
@@ -37,7 +39,7 @@ func main() {
 		Debug:    false,
 		DataPath: dataPath,
 		WindowOptions: webview2.WindowOptions{
-			Title:  "上帝模式：国家战争模拟 2.5 debug1",
+			Title:  "上帝模式：国家战争模拟 3.0",
 			Width:  1280,
 			Height: 800,
 			Center: true,
@@ -58,8 +60,70 @@ func main() {
 	// 处理器（只有双指缩放和 +/- 按钮，安卓端用不上滚轮），所以在
 	// EXE 宿主侧注入脚本补上，不改动与 APK 共用的 game.html。
 	w.Init(wheelZoomScript)
+	// 3.0 存档桥：JS 通过 window.exeSaveGet/Set/Remove（Promise）读写
+	// AppData 下的存档文件，重启不丢。
+	_ = w.Bind("exeSaveGet", exeSaveGet)
+	_ = w.Bind("exeSaveSet", exeSaveSet)
+	_ = w.Bind("exeSaveRemove", exeSaveRemove)
 	w.SetHtml(gameHTML)
 	w.Run()
+}
+
+// saveDir 返回存档目录：优先 %APPDATA%\GodModeCountryWar\saves，
+// 其次 LocalAppData，最后 EXE 所在目录。
+func saveDir() string {
+	for _, base := range []func() (string, error){os.UserConfigDir, os.UserCacheDir} {
+		if dir, err := base(); err == nil && dir != "" {
+			return filepath.Join(dir, "GodModeCountryWar", "saves")
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Join(filepath.Dir(exe), "saves")
+	}
+	return "saves"
+}
+
+func savePath(key string) (string, error) {
+	// 只允许简单键名，防路径穿越
+	if key == "" || strings.ContainsAny(key, `/\:*?"<>|.`) {
+		return "", errors.New("bad save key")
+	}
+	return filepath.Join(saveDir(), key+".json"), nil
+}
+
+func exeSaveGet(key string) (string, error) {
+	path, err := savePath(key)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", nil // 无存档返回空串，JS 侧按空槽处理
+	}
+	return string(data), nil
+}
+
+func exeSaveSet(key, value string) (bool, error) {
+	path, err := savePath(key)
+	if err != nil {
+		return false, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	if err := os.WriteFile(path, []byte(value), 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func exeSaveRemove(key string) (bool, error) {
+	path, err := savePath(key)
+	if err != nil {
+		return false, err
+	}
+	_ = os.Remove(path)
+	return true, nil
 }
 
 // wheelZoomScript 给地图画布加上鼠标滚轮缩放（以光标位置为中心）。
