@@ -37,7 +37,7 @@ func main() {
 		Debug:    false,
 		DataPath: dataPath,
 		WindowOptions: webview2.WindowOptions{
-			Title:  "上帝模式：国家战争模拟",
+			Title:  "上帝模式：国家战争模拟 2.5 debug1",
 			Width:  1280,
 			Height: 800,
 			Center: true,
@@ -54,9 +54,49 @@ func main() {
 	defer w.Destroy()
 
 	w.SetSize(800, 500, webview2.HintMin) // 最小窗口尺寸，仍可自由缩放/最大化
+	// 2.5 debug1：修复鼠标滚轮无法缩放地图。game.html 本身没有 wheel
+	// 处理器（只有双指缩放和 +/- 按钮，安卓端用不上滚轮），所以在
+	// EXE 宿主侧注入脚本补上，不改动与 APK 共用的 game.html。
+	w.Init(wheelZoomScript)
 	w.SetHtml(gameHTML)
 	w.Run()
 }
+
+// wheelZoomScript 给地图画布加上鼠标滚轮缩放（以光标位置为中心）。
+// 脚本在文档创建时注入，事件触发时游戏的全局变量 view/unproj/
+// clampView/draw 已就绪。只响应画布上的滚轮，排行榜/日志等面板
+// 区域的滚轮滚动不受影响；capture + preventDefault 同时挡住
+// WebView2 自带的 Ctrl+滚轮页面缩放（触控板双指捏合在 Chromium
+// 里也是 Ctrl+wheel 事件，正好一并支持）。
+const wheelZoomScript = `
+(function () {
+  if (window.__wheelZoomInstalled) return;
+  window.__wheelZoomInstalled = true;
+  window.addEventListener("wheel", function (ev) {
+    var t = ev.target;
+    if (!t || t.id !== "map") return;
+    if (typeof view === "undefined" || typeof unproj !== "function" ||
+        typeof clampView !== "function" || typeof draw !== "function") return;
+    ev.preventDefault();
+    var dy = ev.deltaY;
+    if (ev.deltaMode === 1) dy *= 33;        // 按行滚动的鼠标
+    else if (ev.deltaMode === 2) dy *= 400;  // 按页滚动
+    if (!dy) return;
+    var factor = Math.exp(-dy * 0.0015);     // 上滚放大，下滚缩小
+    factor = Math.max(0.5, Math.min(2, factor));
+    var rect = t.getBoundingClientRect();
+    var x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+    var before = unproj(x, y);
+    view.scale *= factor;
+    clampView();
+    var after = unproj(x, y);
+    view.cx += before[0] - after[0];
+    view.cy += before[1] - after[1];
+    clampView();
+    draw();
+  }, { passive: false, capture: true });
+})();
+`
 
 // messageBox 弹出一个 Windows 原生消息框（无控制台窗口时的错误提示）。
 func messageBox(title, text string) {
